@@ -25,6 +25,7 @@ import (
 	"github.com/evcc-io/evcc/server/network"
 	"github.com/evcc-io/evcc/server/remote"
 	"github.com/evcc-io/evcc/server/updater"
+	"github.com/evcc-io/evcc/server/voltshare"
 	"github.com/evcc-io/evcc/ui"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/auth"
@@ -510,16 +511,22 @@ func runRoot(cmd *cobra.Command, args []string) {
 		valueChan <- util.Param{Key: keys.DemoMode, Val: true}
 	}
 
+	authDisabled := func() bool {
+		return authObject.GetAuthMode() == auth.Disabled
+	}
+	voltshareManager := voltshare.New(httpd.Router(), authObject.GenerateJwtToken, authDisabled, server.ConfigEmbedsScript, valueChan)
+	valueChan <- util.Param{Key: keys.Voltshare, Val: voltshareManager.ConfigStatus()}
+
 	httpd.RegisterSystemHandler(site, func(k string, v any) {
 		valueChan <- util.Param{Key: k, Val: v}
 	}, cache, authObject, func() {
 		log.INFO.Println("evcc was stopped by user. OS should restart the service. Or restart manually.")
 		err = errors.New("restart required") // https://gokrazy.org/development/process-interface/
 		once.Do(func() { close(stopC) })     // signal loop to end
-	}, viper.ConfigFileUsed(), remoteAccess)
+	}, viper.ConfigFileUsed(), remoteAccess, voltshareManager)
 
-	// skip update check for dev and nightly builds, reduces api load
-	if util.Version != util.DevVersion && !strings.Contains(util.Version, "-dev.") {
+	// skip update check for dev, nightly and voltshare builds; upstream releases do not contain the voltshare plugin
+	if util.Version != util.DevVersion && !strings.Contains(util.Version, "-dev.") && !strings.Contains(util.Version, "-voltshare") {
 		go updater.Run(log, httpd, valueChan)
 	}
 

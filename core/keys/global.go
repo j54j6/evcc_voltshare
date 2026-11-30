@@ -39,6 +39,7 @@ const (
 	Remote             = "remote"
 	RemoteClients      = "remoteClients"
 	RemoteLastSeen     = "remoteLastSeen"
+	Voltshare          = "voltshare"
 	AuthDisabled       = "authDisabled"
 	AuthProviders      = "authProviders"
 	DeviceColors       = "deviceColors"

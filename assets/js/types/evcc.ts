@@ -297,6 +297,8 @@ export interface State {
   eebus?: Eebus;
   /** Remote access configuration and connection status. */
   remote?: Remote;
+  /** Voltshare integration configuration and status. */
+  voltshare?: Voltshare;
   /** Modbus proxy configuration. */
   modbusproxy?: ModbusProxy[] | null;
   /** Messaging services configuration. Structure depends on configuration. */
@@ -1097,6 +1099,49 @@ export type RemoteClient = {
 
 export type RemoteClientCreated = RemoteClient & {
   password: string;
+};
+
+/** Voltshare integration configuration and status. */
+export interface Voltshare extends ConfigStatus<VoltshareConfig, VoltshareStatus> {}
+
+export type VoltshareConfig = {
+  enabled: boolean;
+  backendUrl: string;
+  allowConfig: boolean;
+  /** Settings come from the environment and are read-only. */
+  managed: boolean;
+};
+
+export type VoltshareStatus = {
+  registered: boolean;
+  connected: boolean;
+  linked: boolean;
+  /** The backend rejected the stored identity; a reset is needed. */
+  identityRejected?: boolean;
+  controllerId?: string;
+  lastPoll?: string;
+  error?: string;
+};
+
+/** Response of GET config/voltshare. */
+export type VoltshareSettings = {
+  enabled: boolean;
+  backendUrl: string;
+  anonKey: string;
+  allowConfig: boolean;
+  managed: boolean;
+  controllerId?: string;
+  linked: boolean;
+  pairingCode?: string;
+  pairingExpiresAt?: string;
+  qrPayload?: string;
+};
+
+/** Response of POST config/voltshare/pairingcode. */
+export type VoltsharePairing = {
+  pairingCode: string;
+  pairingExpiresAt: string;
+  qrPayload: string;
 };
 
 /** EEBUS integration configuration and status. */

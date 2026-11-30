@@ -432,6 +432,18 @@
 							</template>
 						</DeviceCard>
 						<DeviceCard
+							:title="$t('config.voltshare.title')"
+							editable
+							:unconfigured="isUnconfigured(voltshareTags)"
+							data-testid="voltshare"
+							@edit="openModal('voltshare')"
+						>
+							<template #icon><VoltshareIcon /></template>
+							<template #tags>
+								<DeviceTags :tags="voltshareTags" />
+							</template>
+						</DeviceCard>
+						<DeviceCard
 							v-if="experimental"
 							:title="`${$t('config.optimizer.title')} 🧪`"
 							editable
@@ -601,6 +613,7 @@
 				<DiscoveryModal />
 				<ExperimentalModal :experimental="experimental" />
 				<RemoteModal :remote="remote" :is-sponsor="isSponsor" :site-title="siteTitle" />
+				<VoltshareModal :voltshare="voltshare" />
 				<ModbusProxyModal :is-sponsor="isSponsor" @changed="loadDirty" />
 				<CircuitsLegacyModal
 					:grid-meter="gridMeter"
@@ -696,6 +709,8 @@ import MqttIcon from "../components/MaterialIcon/Mqtt.vue";
 import MqttModal from "../components/Config/MqttModal.vue";
 import RemoteAccessIcon from "../components/MaterialIcon/RemoteAccess.vue";
 import RemoteModal from "../components/Config/Remote/RemoteModal.vue";
+import VoltshareIcon from "../components/MaterialIcon/Voltshare.vue";
+import VoltshareModal from "../components/Config/Voltshare/VoltshareModal.vue";
 import { isRemoteClientActive } from "@/utils/remote";
 import NetworkModal from "../components/Config/NetworkModal.vue";
 import NotificationIcon from "../components/MaterialIcon/Notification.vue";
@@ -733,6 +748,7 @@ import type {
 	DeviceType,
 	Notification,
 	Remote,
+	Voltshare,
 	OnboardingItem,
 } from "@/types/evcc";
 import { ConfigType, CURRENCY } from "@/types/evcc";
@@ -816,6 +832,8 @@ export default defineComponent({
 		MqttModal,
 		RemoteAccessIcon,
 		RemoteModal,
+		VoltshareIcon,
+		VoltshareModal,
 		NetworkModal,
 		NotificationIcon,
 		OptimizerIcon,
@@ -947,6 +965,7 @@ export default defineComponent({
 				hems: this.hemsTags,
 				modbusproxy: this.modbusproxyTags,
 				remote: this.remoteTags,
+				voltshare: this.voltshareTags,
 				optimizer: this.optimizerTags,
 			};
 			const errorClass: Record<string, string> = {
@@ -1310,6 +1329,22 @@ export default defineComponent({
 				tags["activeClients"] = { value: count };
 			}
 			return tags;
+		},
+		voltshare(): Voltshare | undefined {
+			return store.state?.voltshare;
+		},
+		voltshareTags(): DeviceTags {
+			const voltshare = this.voltshare;
+			if (!voltshare?.config?.enabled) {
+				return { configured: { value: false } };
+			}
+			return {
+				connected: {
+					value: voltshare.status?.connected,
+					error: !voltshare.status?.connected,
+				},
+				linked: { value: voltshare.status?.linked },
+			};
 		},
 		sponsor() {
 			return store.state?.sponsor;
