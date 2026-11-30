@@ -292,6 +292,7 @@
       "gridPrice": "Grid import price",
       "heaterTempLimit": "Heater limit",
       "identifier": "RFID-Identifier",
+      "linked": "Linked",
       "loginBlocked": "Login limit reached",
       "max": "max",
       "maxACPower": "Max. AC power",
@@ -1306,6 +1307,28 @@
       "template": "Manufacturer",
       "titleAdd": "Add Vehicle",
       "titleEdit": "Edit Vehicle"
+    },
+    "voltshare": {
+      "allowConfig": "Allow configuration from the Voltshare app",
+      "allowConfigHelp": "With configuration off, Voltshare can still read data and control charging (modes, limits, battery settings) but cannot change devices, site, loadpoints, sponsor token or restart evcc.",
+      "anonKey": "Anon key",
+      "backendUrl": "Backend URL",
+      "codeExpired": "Code expired",
+      "codeExpiresIn": "Code expires {time}",
+      "confirmReset": "Reset the Voltshare identity? This wallbox is unlinked from the Voltshare app and needs to be paired again.",
+      "connected": "Connected",
+      "description": "Voltshare connects this evcc to the Voltshare app.",
+      "disconnected": "Disconnected",
+      "enableLabel": "Enable Voltshare",
+      "identityRejected": "The Voltshare backend rejected this identity. Resetting creates a new controller ID, and the wallbox must be linked again in the Voltshare app.",
+      "linked": "Linked to the Voltshare app.",
+      "managed": "These settings are managed by the environment and cannot be changed here.",
+      "newCode": "New code",
+      "pairingCode": "Pairing code",
+      "qrScan": "Scan this QR code in the Voltshare app to link this wallbox.",
+      "reset": "Reset identity",
+      "save": "Save",
+      "title": "Voltshare"
     }
   },
   "footer": {

@@ -22,6 +22,7 @@ import (
 	"github.com/evcc-io/evcc/server/eebus"
 	"github.com/evcc-io/evcc/server/remote"
 	"github.com/evcc-io/evcc/server/service"
+	"github.com/evcc-io/evcc/server/voltshare"
 	"github.com/evcc-io/evcc/util"
 	"github.com/evcc-io/evcc/util/auth"
 	"github.com/evcc-io/evcc/util/config"
@@ -375,7 +376,7 @@ func (s *HTTPd) RegisterSiteHandlers(site site.API) {
 }
 
 // RegisterSystemHandler provides system level handlers
-func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *util.ParamCache, auth auth.Auth, shutdown func(), configFile string, remoteAccess *remote.Remote) {
+func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *util.ParamCache, auth auth.Auth, shutdown func(), configFile string, remoteAccess *remote.Remote, voltshareManager *voltshare.Voltshare) {
 	router := s.Server.Handler.(*mux.Router)
 
 	// api
@@ -534,6 +535,16 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"newloadpoint":    {"POST", "/loadpoints", newLoadpointHandler()},
 		} {
 			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
+		}
+
+		// voltshare
+		for _, r := range map[string]route{
+			"voltshare":            {"GET", "/voltshare", voltshareInfoHandler(voltshareManager)},
+			"updatevoltshare":      {"POST", "/voltshare", voltshareUpdateHandler(voltshareManager)},
+			"voltsharepairingcode": {"POST", "/voltshare/pairingcode", voltsharePairingCodeHandler(voltshareManager)},
+			"voltsharereset":       {"POST", "/voltshare/reset", voltshareResetHandler(voltshareManager)},
+		} {
+			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 	}
 
