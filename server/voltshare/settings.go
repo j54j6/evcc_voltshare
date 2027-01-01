@@ -37,9 +37,8 @@ type Settings struct {
 // loadSettings returns the stored settings, or the environment settings and managed=true when VOLTSHARE_CONTROLLER_ID is set.
 func loadSettings() (Settings, bool) {
 	stored := Settings{
-		BackendURL:  DefaultBackendURL,
-		AnonKey:     DefaultAnonKey,
-		AllowConfig: true,
+		BackendURL: DefaultBackendURL,
+		AnonKey:    DefaultAnonKey,
 	}
 	_ = settings.Json(keys.Voltshare, &stored)
 

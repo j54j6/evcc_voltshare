@@ -29,18 +29,16 @@ type Executor struct {
 	log           *util.Logger
 	handler       http.Handler
 	generateToken func(time.Duration) (string, error)
-	authDisabled  func() bool
-	embedsScript  func(method, path string, body []byte) bool
+	configAllowed func(method, path string, body []byte) bool
 }
 
-// NewExecutor takes embedsScript to reject script plugin configs while evcc runs without auth.
-func NewExecutor(handler http.Handler, generateToken func(time.Duration) (string, error), authDisabled func() bool, embedsScript func(method, path string, body []byte) bool) *Executor {
+// NewExecutor takes configAllowed to reject device configs that must not come from Voltshare.
+func NewExecutor(handler http.Handler, generateToken func(time.Duration) (string, error), configAllowed func(method, path string, body []byte) bool) *Executor {
 	executor := &Executor{
 		log:           util.NewLogger("voltshare"),
 		handler:       handler,
 		generateToken: generateToken,
-		authDisabled:  authDisabled,
-		embedsScript:  embedsScript,
+		configAllowed: configAllowed,
 	}
 	return executor
 }
@@ -60,8 +58,8 @@ func (e *Executor) Execute(method, target string, body json.RawMessage, allowCon
 		return errorResult(http.StatusRequestEntityTooLarge, "body_too_large")
 	}
 
-	if tier == TierConfig && e.authDisabled() && e.embedsScript(method, target, body) {
-		return errorResult(http.StatusForbidden, "script_not_allowed")
+	if tier == TierConfig && !e.configAllowed(method, target, body) {
+		return errorResult(http.StatusForbidden, "device_not_allowed")
 	}
 
 	token, err := e.generateToken(tokenLifetime)

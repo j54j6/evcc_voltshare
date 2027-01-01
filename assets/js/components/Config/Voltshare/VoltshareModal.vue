@@ -154,7 +154,7 @@ const emptySettings: VoltshareSettings = {
 	enabled: false,
 	backendUrl: "",
 	anonKey: "",
-	allowConfig: true,
+	allowConfig: false,
 	managed: false,
 	linked: false,
 };
@@ -174,7 +174,7 @@ export default defineComponent({
 				enabled: false,
 				backendUrl: "",
 				anonKey: "",
-				allowConfig: true,
+				allowConfig: false,
 			},
 		};
 	},

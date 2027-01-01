@@ -1310,7 +1310,7 @@
     },
     "voltshare": {
       "allowConfig": "Konfiguration über die Voltshare-App erlauben",
-      "allowConfigHelp": "Bei ausgeschalteter Konfiguration kann Voltshare weiterhin Daten lesen und das Laden steuern (Modi, Limits, Batterieeinstellungen), aber keine Geräte, Standort, Ladepunkte oder Sponsor-Token ändern und evcc nicht neu starten.",
+      "allowConfigHelp": "Bei ausgeschalteter Konfiguration kann Voltshare weiterhin Daten lesen und das Laden steuern (Modi, Limits, Batterieeinstellungen), aber keine Geräte, Standort, Ladepunkte oder Sponsor-Token ändern und evcc nicht neu starten. Bei eingeschalteter Konfiguration kann es Geräte aus evcc-Vorlagen einrichten, die Adressen in deinem Heimnetz ansprechen, aber keine benutzerdefinierten und keine aus Home Assistant.",
       "anonKey": "Anon-Key",
       "backendUrl": "Backend-URL",
       "codeExpired": "Code abgelaufen",

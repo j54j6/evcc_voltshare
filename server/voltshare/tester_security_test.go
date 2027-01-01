@@ -167,7 +167,7 @@ func TestTesterExecutorSendsOnlyExpectedHeaders(t *testing.T) {
 		return "jwt-value", nil
 	}
 
-	executor := NewExecutor(handler, token, authNotDisabled, noScript)
+	executor := NewExecutor(handler, token, allConfigAllowed)
 	result := executor.Execute("POST", "/api/loadpoints/1/mode/pv", json.RawMessage(`{"a":1}`), true)
 	require.Equal(t, http.StatusOK, result.Status)
 
@@ -196,7 +196,7 @@ func TestTesterExecutorOddBodies(t *testing.T) {
 		_, _ = w.Write([]byte("\xff\xfe not utf8"))
 	})
 
-	executor := NewExecutor(handler, testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(handler, testTokenFunc, allConfigAllowed)
 
 	for _, body := range []string{``, `null`, ` null `, `"x"`, `123`, `[1,2]`, `{"nested":{"deep":[[[]]]}}`, `true`} {
 		result := executor.Execute("PUT", "/api/session/1", json.RawMessage(body), true)
@@ -211,7 +211,7 @@ func TestTesterExecutorBodyLimitBoundary(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})
-	executor := NewExecutor(handler, testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(handler, testTokenFunc, allConfigAllowed)
 
 	exact := json.RawMessage(`"` + strings.Repeat("a", maxCommandBody-2) + `"`)
 	assert.Equal(t, http.StatusNoContent, executor.Execute("PUT", "/api/session/1", exact, true).Status)
@@ -225,7 +225,7 @@ func TestTesterExecutorConfigTierDisabled(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		touched = true
 	})
-	executor := NewExecutor(handler, noToken(t), authNotDisabled, noScript)
+	executor := NewExecutor(handler, noToken(t), allConfigAllowed)
 
 	for _, call := range [][2]string{
 		{"POST", "/api/config/devices/charger"},

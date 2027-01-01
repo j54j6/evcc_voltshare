@@ -554,10 +554,7 @@ func runRoot(cmd *cobra.Command, args []string) {
 		valueChan <- util.Param{Key: keys.DemoMode, Val: true}
 	}
 
-	authDisabled := func() bool {
-		return authObject.GetAuthMode() == auth.Disabled
-	}
-	voltshareManager := voltshare.New(httpd.Router(), authObject.GenerateJwtToken, authDisabled, server.ConfigEmbedsScript, valueChan)
+	voltshareManager := voltshare.New(httpd.Router(), authObject.GenerateJwtToken, server.RemoteConfigAllowed, valueChan)
 	valueChan <- util.Param{Key: keys.Voltshare, Val: voltshareManager.ConfigStatus()}
 
 	httpd.RegisterSystemHandler(site, func(k string, v any) {

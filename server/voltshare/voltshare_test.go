@@ -273,7 +273,7 @@ func resetEnvironment(t *testing.T) {
 }
 
 func newTestVoltshare(t *testing.T, evcc *fakeEvcc, publisher chan<- util.Param) *Voltshare {
-	v := newVoltshare(evcc.router(), testTokenFunc, authNotDisabled, noScript, publisher)
+	v := newVoltshare(evcc.router(), testTokenFunc, allConfigAllowed, publisher)
 	v.pollInterval = 20 * time.Millisecond
 	v.stateInterval = 50 * time.Millisecond
 	v.sessionInterval = time.Hour
@@ -592,15 +592,15 @@ func TestLoadSettingsDefaults(t *testing.T) {
 	loaded, managed := loadSettings()
 	assert.False(t, managed)
 	assert.False(t, loaded.Enabled)
-	assert.True(t, loaded.AllowConfig)
+	assert.False(t, loaded.AllowConfig)
 	assert.Equal(t, "https://default.example.com", loaded.BackendURL)
 	assert.Equal(t, "default-anon", loaded.AnonKey)
 
-	require.NoError(t, settings.SetJson(keys.Voltshare, Settings{Enabled: true, BackendURL: "https://own.example.com", AllowConfig: false}))
+	require.NoError(t, settings.SetJson(keys.Voltshare, Settings{Enabled: true, BackendURL: "https://own.example.com", AllowConfig: true}))
 
 	loaded, _ = loadSettings()
 	assert.True(t, loaded.Enabled)
-	assert.False(t, loaded.AllowConfig)
+	assert.True(t, loaded.AllowConfig)
 	assert.Equal(t, "https://own.example.com", loaded.BackendURL)
 	assert.Equal(t, "default-anon", loaded.AnonKey)
 }

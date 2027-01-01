@@ -117,8 +117,8 @@ type Voltshare struct {
 }
 
 // New loads the settings and registers a shutdown hook; the backend loops run only after Start.
-func New(handler http.Handler, generateToken func(time.Duration) (string, error), authDisabled func() bool, embedsScript func(method, path string, body []byte) bool, publisher chan<- util.Param) *Voltshare {
-	v := newVoltshare(handler, generateToken, authDisabled, embedsScript, publisher)
+func New(handler http.Handler, generateToken func(time.Duration) (string, error), configAllowed func(method, path string, body []byte) bool, publisher chan<- util.Param) *Voltshare {
+	v := newVoltshare(handler, generateToken, configAllowed, publisher)
 	shutdown.Register(v.shutdown)
 	return v
 }
@@ -133,12 +133,12 @@ func (v *Voltshare) Start() {
 	}
 }
 
-func newVoltshare(handler http.Handler, generateToken func(time.Duration) (string, error), authDisabled func() bool, embedsScript func(method, path string, body []byte) bool, publisher chan<- util.Param) *Voltshare {
+func newVoltshare(handler http.Handler, generateToken func(time.Duration) (string, error), configAllowed func(method, path string, body []byte) bool, publisher chan<- util.Param) *Voltshare {
 	loaded, managed := loadSettings()
 
 	return &Voltshare{
 		log:             util.NewLogger("voltshare"),
-		executor:        NewExecutor(handler, generateToken, authDisabled, embedsScript),
+		executor:        NewExecutor(handler, generateToken, configAllowed),
 		publisher:       publisher,
 		settings:        loaded,
 		managed:         managed,

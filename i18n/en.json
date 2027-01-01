@@ -1310,7 +1310,7 @@
     },
     "voltshare": {
       "allowConfig": "Allow configuration from the Voltshare app",
-      "allowConfigHelp": "With configuration off, Voltshare can still read data and control charging (modes, limits, battery settings) but cannot change devices, site, loadpoints, sponsor token or restart evcc.",
+      "allowConfigHelp": "With configuration off, Voltshare can still read data and control charging (modes, limits, battery settings) but cannot change devices, site, loadpoints, sponsor token or restart evcc. With configuration on, it can set up devices from evcc templates, which talk to addresses in your home network, but no user-defined devices and none of Home Assistant.",
       "anonKey": "Anon key",
       "backendUrl": "Backend URL",
       "codeExpired": "Code expired",

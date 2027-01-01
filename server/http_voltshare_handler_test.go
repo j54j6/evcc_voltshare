@@ -54,13 +54,9 @@ func noToken(t *testing.T) func(time.Duration) (string, error) {
 	}
 }
 
-func authEnabledForTest() bool {
-	return false
-}
-
 func TestVoltshareHandlers(t *testing.T) {
 	resetVoltshareEnvironment(t)
-	v := voltshare.New(http.NotFoundHandler(), noToken(t), authEnabledForTest, ConfigEmbedsScript, nil)
+	v := voltshare.New(http.NotFoundHandler(), noToken(t), RemoteConfigAllowed, nil)
 	router := newVoltshareRouter(v)
 
 	w := serveVoltshare(router, "GET", "/api/config/voltshare", "")
@@ -71,7 +67,7 @@ func TestVoltshareHandlers(t *testing.T) {
 	for _, key := range []string{"enabled", "backendUrl", "anonKey", "allowConfig", "managed", "controllerId", "linked", "pairingCode", "pairingExpiresAt", "qrPayload"} {
 		assert.Contains(t, info, key)
 	}
-	assert.Equal(t, true, info["allowConfig"])
+	assert.Equal(t, false, info["allowConfig"])
 	assert.Equal(t, false, info["managed"])
 	assert.NotContains(t, info, "secret")
 
@@ -95,7 +91,7 @@ func TestVoltshareHandlers(t *testing.T) {
 
 func TestVoltshareUpdateRejectsOtherContentTypes(t *testing.T) {
 	resetVoltshareEnvironment(t)
-	v := voltshare.New(http.NotFoundHandler(), noToken(t), authEnabledForTest, ConfigEmbedsScript, nil)
+	v := voltshare.New(http.NotFoundHandler(), noToken(t), RemoteConfigAllowed, nil)
 
 	req := httptest.NewRequest("POST", "/api/config/voltshare", strings.NewReader(`{"enabled":false,"backendUrl":"https://evil.example","anonKey":"anon"}`))
 	req.Header.Set("Content-Type", "text/plain")
@@ -116,7 +112,7 @@ func TestVoltshareHandlersManaged(t *testing.T) {
 	t.Setenv("VOLTSHARE_BACKEND_URL", "https://backend.example.com")
 	t.Setenv("VOLTSHARE_ANON_KEY", "anon")
 
-	v := voltshare.New(http.NotFoundHandler(), noToken(t), authEnabledForTest, ConfigEmbedsScript, nil)
+	v := voltshare.New(http.NotFoundHandler(), noToken(t), RemoteConfigAllowed, nil)
 	router := newVoltshareRouter(v)
 
 	w := serveVoltshare(router, "GET", "/api/config/voltshare", "")
@@ -149,10 +145,7 @@ func TestVoltshareExecutorWithEvccAuth(t *testing.T) {
 	api.Methods("GET").Path("/dirty").Handler(getHandler(ConfigDirty))
 	api.Methods("POST").Path("/test/{class:[a-z]+}").Handler(testConfigHandler(nil, authObject))
 
-	authDisabled := func() bool {
-		return authObject.GetAuthMode() == auth.Disabled
-	}
-	executor := voltshare.NewExecutor(router, authObject.GenerateJwtToken, authDisabled, ConfigEmbedsScript)
+	executor := voltshare.NewExecutor(router, authObject.GenerateJwtToken, RemoteConfigAllowed)
 
 	result := executor.Execute("GET", "/api/config/dirty", nil, true)
 	assert.Equal(t, http.StatusOK, result.Status, "jwt cookie passes the secure tier")
@@ -163,7 +156,7 @@ func TestVoltshareExecutorWithEvccAuth(t *testing.T) {
 
 	script := json.RawMessage(`{"type":"custom","yaml":"power:\n  source: script\n  cmd: echo 1"}`)
 	result = executor.Execute("POST", "/api/config/test/meter", script, true)
-	assert.Equal(t, http.StatusPreconditionRequired, result.Status, "script plugins need the admin password")
+	assert.Equal(t, http.StatusForbidden, result.Status)
 }
 
 func TestVoltshareExecutorRejectsScriptWithoutAuth(t *testing.T) {
@@ -176,56 +169,91 @@ func TestVoltshareExecutorRejectsScriptWithoutAuth(t *testing.T) {
 		touched = true
 	})
 
-	authDisabled := func() bool {
-		return authObject.GetAuthMode() == auth.Disabled
-	}
-	executor := voltshare.NewExecutor(router, authObject.GenerateJwtToken, authDisabled, ConfigEmbedsScript)
+	executor := voltshare.NewExecutor(router, authObject.GenerateJwtToken, RemoteConfigAllowed)
 
 	script := json.RawMessage(`{"type":"custom","yaml":"power:\n  source: script\n  cmd: echo 1"}`)
 	result := executor.Execute("POST", "/api/config/test/meter", script, true)
 
 	assert.Equal(t, http.StatusForbidden, result.Status)
-	assert.JSONEq(t, `{"error":"script_not_allowed"}`, string(result.Body))
+	assert.JSONEq(t, `{"error":"device_not_allowed"}`, string(result.Body))
 	assert.False(t, touched)
 }
 
-func TestConfigEmbedsScript(t *testing.T) {
-	const script = `{"type":"custom","yaml":"power:\n  source: script\n  cmd: echo 1"}`
-	const benign = `{"type":"custom","yaml":"power:\n  source: http\n  uri: http://localhost"}`
+func TestRemoteConfigAllowed(t *testing.T) {
+	const demo = `{"type":"template","template":"demo-meter","usage":"grid","power":100}`
+	const custom = `{"type":"custom","yaml":"power:\n  source: http\n  uri: http://localhost"}`
 
 	require.NoError(t, db.NewInstance("sqlite", ":memory:"))
 	config.Reset()
 
-	stored, err := decodeDeviceConfig(strings.NewReader(script), templates.Meter)
-	require.NoError(t, err)
-	existing, err := config.AddConfig(templates.Meter, stored.Serialise(), config.WithProperties(stored.Properties))
-	require.NoError(t, err)
-	unchangedPath := "/api/config/devices/meter/" + strconv.Itoa(existing.ID)
+	addStored := func(body string) string {
+		stored, err := decodeDeviceConfig(strings.NewReader(body), templates.Meter)
+		require.NoError(t, err)
+		added, err := config.AddConfig(templates.Meter, stored.Serialise(), config.WithProperties(stored.Properties))
+		require.NoError(t, err)
+		return strconv.Itoa(added.ID)
+	}
+	storedTemplate := addStored(demo)
+	storedCustom := addStored(custom)
 
 	tests := []struct {
-		name   string
-		method string
-		path   string
-		body   string
-		script bool
+		name    string
+		method  string
+		path    string
+		body    string
+		allowed bool
 	}{
-		{"new device with script", "POST", "/api/config/devices/meter", script, true},
-		{"new device benign", "POST", "/api/config/devices/meter", benign, false},
-		{"test device with script", "POST", "/api/config/test/meter", script, true},
-		{"test merged with script", "POST", "/api/config/test/meter/merge/1", script, true},
-		{"update device with script", "PUT", "/api/config/devices/meter/99", script, true},
-		{"invalid class", "POST", "/api/config/devices/unknown", benign, true},
-		{"invalid body", "POST", "/api/config/devices/meter", `not json`, true},
-		{"circuits with script", "POST", "/api/config/circuits", "- name: main\n  getmaxcurrent:\n    source: script\n    cmd: echo 1", true},
-		{"circuits benign", "POST", "/api/config/circuits", "- name: main\n  maxCurrent: 16", false},
-		{"unchanged stored script device", "PUT", unchangedPath, script, false},
-		{"delete device", "DELETE", "/api/config/devices/meter/1", "", false},
-		{"site", "PUT", "/api/config/site", `{"title":"home"}`, false},
+		{"new template", "POST", "/api/config/devices/meter", demo, true},
+		{"test template", "POST", "/api/config/test/meter", demo, true},
+		{"update template", "PUT", "/api/config/devices/meter/" + storedTemplate, demo, true},
+		{"test stored template", "POST", "/api/config/test/meter/merge/" + storedTemplate, demo, true},
+		{"network template", "POST", "/api/config/devices/meter", `{"type":"template","template":"shelly-1pm","usage":"grid","host":"192.0.2.1","channel":0}`, true},
+
+		{"custom yaml", "POST", "/api/config/devices/meter", custom, false},
+		{"custom fields", "POST", "/api/config/test/meter", `{"type":"custom","power":{"source":"http","uri":"http://localhost"}}`, false},
+		{"script", "POST", "/api/config/test/meter", `{"type":"custom","yaml":"power:\n  source: script\n  cmd: echo 1"}`, false},
+		{"template with yaml", "POST", "/api/config/devices/meter", `{"type":"template","template":"demo-meter","yaml":"type: custom\npower:\n  source: http"}`, false},
+		{"template with upper case yaml", "POST", "/api/config/devices/meter", `{"type":"template","template":"demo-meter","YAML":"type: custom"}`, false},
+		{"custom circuit", "POST", "/api/config/devices/circuit", `{"type":"custom","yaml":"maxCurrent: 16"}`, false},
+		{"missing type", "POST", "/api/config/devices/meter", `{"template":"demo-meter"}`, false},
+		{"missing template", "POST", "/api/config/devices/meter", `{"type":"template"}`, false},
+		{"unknown template", "POST", "/api/config/devices/meter", `{"type":"template","template":"unknown"}`, false},
+		{"home assistant meter", "POST", "/api/config/test/meter", `{"type":"template","template":"homeassistant","usage":"grid","uri":"http://supervisor/core","power":"sensor.power"}`, false},
+		{"home assistant charger", "POST", "/api/config/test/charger", `{"type":"template","template":"homeassistant-switch","uri":"http://supervisor/core","switch":"light.kitchen"}`, false},
+		{"home assistant type", "POST", "/api/config/test/meter", `{"type":"homeassistant","uri":"http://supervisor/core","power":"sensor.power"}`, false},
+		{"stored custom device updated as template", "PUT", "/api/config/devices/meter/" + storedCustom, demo, false},
+		{"stored custom device tested as template", "POST", "/api/config/test/meter/merge/" + storedCustom, demo, false},
+		{"unknown id", "PUT", "/api/config/devices/meter/99", demo, false},
+		{"invalid class", "POST", "/api/config/devices/unknown", demo, false},
+		{"invalid body", "POST", "/api/config/devices/meter", `not json`, false},
+		{"circuits", "POST", "/api/config/circuits", "- name: main\n  maxCurrent: 16", false},
+
+		{"delete device", "DELETE", "/api/config/devices/meter/1", "", true},
+		{"delete circuits", "DELETE", "/api/config/circuits", "", true},
+		{"site", "PUT", "/api/config/site", `{"title":"home"}`, true},
+		{"restart", "POST", "/api/system/shutdown", "", true},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.script, ConfigEmbedsScript(tc.method, tc.path, []byte(tc.body)))
+			assert.Equal(t, tc.allowed, RemoteConfigAllowed(tc.method, tc.path, []byte(tc.body)))
 		})
+	}
+}
+
+func TestUsesHomeAssistant(t *testing.T) {
+	assert.True(t, usesHomeAssistant(map[string]any{"power": map[string]any{"source": "HomeAssistant"}}))
+	assert.True(t, usesHomeAssistant(map[string]any{"currents": []any{map[string]any{"source": "calc", "add": []any{map[string]any{"source": "homeassistant"}}}}}))
+	assert.False(t, usesHomeAssistant(map[string]any{"topic": "homeassistant/sensor/state"}))
+}
+
+func TestUnquotedLineBreak(t *testing.T) {
+	for _, class := range templates.ClassValues() {
+		for _, template := range templates.ByClass(class) {
+			for _, param := range template.Params {
+				values := map[string]any{param.Name: []any{"1\nsource: http"}}
+				assert.Equal(t, param.Type != templates.TypeString, hasUnquotedLineBreak(template, values), "%s %s", template.Template, param.Name)
+			}
+		}
 	}
 }

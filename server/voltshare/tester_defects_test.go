@@ -17,7 +17,7 @@ func TestDefectExecutorContainsHandlerPanic(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		panic("handler bug")
 	})
-	executor := NewExecutor(handler, testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(handler, testTokenFunc, allConfigAllowed)
 
 	var result Result
 	assert.NotPanics(t, func() {

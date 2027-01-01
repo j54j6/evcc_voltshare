@@ -98,47 +98,32 @@ func testTokenFunc(lifetime time.Duration) (string, error) {
 	return testToken, nil
 }
 
-func authNotDisabled() bool {
-	return false
+func allConfigAllowed(string, string, []byte) bool {
+	return true
 }
 
-func noScript(string, string, []byte) bool {
-	return false
-}
-
-func TestExecutorScriptWithoutAuth(t *testing.T) {
-	authDisabled := func() bool {
-		return true
+func TestExecutorRejectsDevice(t *testing.T) {
+	noneAllowed := func(string, string, []byte) bool {
+		return false
 	}
-	alwaysScript := func(string, string, []byte) bool {
-		return true
-	}
-	body := json.RawMessage(`{"type":"custom","yaml":"power:\n  source: script\n  cmd: echo 1"}`)
+	body := json.RawMessage(`{"type":"custom","yaml":"power:\n  source: http\n  uri: http://router"}`)
 
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authDisabled, alwaysScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, noneAllowed)
 	result := executor.Execute("POST", "/api/config/devices/meter", body, true)
 	assert.Equal(t, http.StatusForbidden, result.Status)
-	assert.JSONEq(t, `{"error":"script_not_allowed"}`, string(result.Body))
+	assert.JSONEq(t, `{"error":"device_not_allowed"}`, string(result.Body))
 	assert.Empty(t, requests, "evcc must not be touched")
 
 	result = executor.Execute("POST", "/api/loadpoints/1/mode/pv", nil, true)
 	assert.Equal(t, http.StatusOK, result.Status, "only the config tier is checked")
-
-	executor = NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, alwaysScript)
-	result = executor.Execute("POST", "/api/config/devices/meter", body, true)
-	assert.Equal(t, http.StatusAccepted, result.Status, "with auth evcc itself asks for the admin password")
-
-	executor = NewExecutor(newTestRouter(&requests), testTokenFunc, authDisabled, noScript)
-	result = executor.Execute("POST", "/api/config/devices/meter", body, true)
-	assert.Equal(t, http.StatusAccepted, result.Status)
 }
 
 func TestExecutorHandlerPanic(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		panic("handler bug")
 	})
-	executor := NewExecutor(handler, testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(handler, testTokenFunc, allConfigAllowed)
 
 	result := executor.Execute("POST", "/api/loadpoints/1/mode/pv", nil, true)
 
@@ -148,7 +133,7 @@ func TestExecutorHandlerPanic(t *testing.T) {
 
 func TestExecutorJSONResponse(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	result := executor.Execute("GET", "/api/state?jq=.loadpoints", nil, true)
 
@@ -164,7 +149,7 @@ func TestExecutorJSONResponse(t *testing.T) {
 
 func TestExecutorTextResponse(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	result := executor.Execute("POST", "/api/loadpoints/1/mode/pv", nil, false)
 
@@ -174,7 +159,7 @@ func TestExecutorTextResponse(t *testing.T) {
 
 func TestExecutorTruncatesText(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	result := executor.Execute("GET", "/api/gridsessions", nil, true)
 
@@ -187,7 +172,7 @@ func TestExecutorTruncatesText(t *testing.T) {
 
 func TestExecutorEmptyResponse(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	result := executor.Execute("POST", "/api/system/shutdown", nil, true)
 
@@ -197,7 +182,7 @@ func TestExecutorEmptyResponse(t *testing.T) {
 
 func TestExecutorConfigWithCookie(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	body := json.RawMessage(`{"type":"template","template":"demo-charger"}`)
 	result := executor.Execute("POST", "/api/config/devices/charger", body, true)
@@ -229,7 +214,7 @@ func TestExecutorDenied(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			var requests []recordedRequest
-			executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+			executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 			result := executor.Execute(tc.method, tc.path, nil, tc.allowConfig)
 
@@ -242,7 +227,7 @@ func TestExecutorDenied(t *testing.T) {
 
 func TestExecutorControlAllowedWithoutConfig(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	result := executor.Execute("POST", "/api/loadpoints/1/mode/pv", nil, false)
 
@@ -252,7 +237,7 @@ func TestExecutorControlAllowedWithoutConfig(t *testing.T) {
 
 func TestExecutorBodyTooLarge(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	body := json.RawMessage(`"` + strings.Repeat("a", maxCommandBody) + `"`)
 	result := executor.Execute("POST", "/api/config/devices/charger", body, true)
@@ -266,7 +251,7 @@ func TestExecutorTokenFailure(t *testing.T) {
 	failing := func(time.Duration) (string, error) {
 		return "", errors.New("no secret")
 	}
-	executor := NewExecutor(newTestRouter(&requests), failing, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), failing, allConfigAllowed)
 
 	result := executor.Execute("GET", "/api/state", nil, true)
 
@@ -276,7 +261,7 @@ func TestExecutorTokenFailure(t *testing.T) {
 
 func TestExecutorNullBody(t *testing.T) {
 	var requests []recordedRequest
-	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, authNotDisabled, noScript)
+	executor := NewExecutor(newTestRouter(&requests), testTokenFunc, allConfigAllowed)
 
 	executor.Execute("POST", "/api/loadpoints/1/mode/pv", json.RawMessage(`null`), false)
 
