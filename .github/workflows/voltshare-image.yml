@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Image version, for example 0.319.1-voltshare.1
+        description: Image version, for example 0.322.0-voltshare.1
         required: true
         type: string
 

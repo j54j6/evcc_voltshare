@@ -544,7 +544,7 @@ func (s *HTTPd) RegisterSystemHandler(site *core.Site, pub publisher, cache *uti
 			"voltsharepairingcode": {"POST", "/voltshare/pairingcode", voltsharePairingCodeHandler(voltshareManager)},
 			"voltsharereset":       {"POST", "/voltshare/reset", voltshareResetHandler(voltshareManager)},
 		} {
-			api.Methods(r.Methods()...).Path(r.Pattern).Handler(r.HandlerFunc)
+			api.Methods(r.Method).Path(r.Pattern).Handler(r.HandlerFunc)
 		}
 	}
 
