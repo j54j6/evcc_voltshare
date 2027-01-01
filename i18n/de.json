@@ -292,6 +292,7 @@
       "gridPrice": "Netzbezugspreis",
       "heaterTempLimit": "Heizungslimit",
       "identifier": "RFID-Kennung",
+      "linked": "Verknüpft",
       "loginBlocked": "Login-Limit erreicht",
       "max": "max",
       "maxACPower": "Max. AC-Leistung",
@@ -1306,6 +1307,28 @@
       "template": "Hersteller",
       "titleAdd": "Fahrzeug hinzufügen",
       "titleEdit": "Fahrzeug bearbeiten"
+    },
+    "voltshare": {
+      "allowConfig": "Konfiguration über die Voltshare-App erlauben",
+      "allowConfigHelp": "Bei ausgeschalteter Konfiguration kann Voltshare weiterhin Daten lesen und das Laden steuern (Modi, Limits, Batterieeinstellungen), aber keine Geräte, Standort, Ladepunkte oder Sponsor-Token ändern und evcc nicht neu starten.",
+      "anonKey": "Anon-Key",
+      "backendUrl": "Backend-URL",
+      "codeExpired": "Code abgelaufen",
+      "codeExpiresIn": "Code läuft {time} ab",
+      "confirmReset": "Voltshare-Identität zurücksetzen? Diese Wallbox wird von der Voltshare-App getrennt und muss erneut gekoppelt werden.",
+      "connected": "Verbunden",
+      "description": "Voltshare verbindet dieses evcc mit der Voltshare-App.",
+      "disconnected": "Getrennt",
+      "enableLabel": "Voltshare aktivieren",
+      "identityRejected": "Das Voltshare-Backend hat diese Identität abgelehnt. Beim Zurücksetzen wird eine neue Controller-ID erzeugt, und die Wallbox muss in der Voltshare-App erneut verknüpft werden.",
+      "linked": "Mit der Voltshare-App verknüpft.",
+      "managed": "Diese Einstellungen werden über die Umgebung verwaltet und können hier nicht geändert werden.",
+      "newCode": "Neuer Code",
+      "pairingCode": "Kopplungscode",
+      "qrScan": "Scanne diesen QR-Code in der Voltshare-App, um diese Wallbox zu verknüpfen.",
+      "reset": "Identität zurücksetzen",
+      "save": "Speichern",
+      "title": "Voltshare"
     }
   },
   "energy": {

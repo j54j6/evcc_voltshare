@@ -41,6 +41,7 @@ const (
 	Remote              = "remote"
 	RemoteClients       = "remoteClients"
 	RemoteLastSeen      = "remoteLastSeen"
+	Voltshare           = "voltshare"
 	AuthDisabled        = "authDisabled"
 	DisabledServices    = "disabledServices"
 	AuthProviders       = "authProviders"

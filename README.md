@@ -1,3 +1,60 @@
+<img src="assets/github/voltshare.png" align="right" width="130" alt="Voltshare logo" />
+
+# evcc with Voltshare
+
+**Share your wallbox with your neighbours.** [Deutsche Version](README.de.md)
+
+Your wallbox is idle most of the day. With Voltshare you invite neighbours, friends, guests or your team to charge at your place, for free or at your price. You decide who may charge, what it costs and how they pay.
+
+This repository is a fork of [evcc](https://github.com/evcc-io/evcc), the open source energy manager for solar charging. It contains everything evcc can do, plus the connection to the Voltshare app.
+
+## What you can do with it
+
+- **Invite people** by email, invite link or a QR sticker on your wallbox, or show your wallbox in the marketplace so that people nearby can ask for access.
+- **Charge for free or for money:** free for family and friends, or with one price per kWh for solar power and one for grid power.
+- **Get paid directly:** by payment link, in cash or with a monthly report. The money goes straight from your guest to you.
+- **Keep control:** set opening hours, see every charging session of your guests and withdraw access at any time.
+- **Charge your own car with solar power,** as you know it from evcc, and follow it in the app.
+
+More about Voltshare: **[voltshare.de](https://voltshare.de)**
+
+> **Status:** Voltshare is being prepared for its first public test. The app is not in the app stores yet.
+
+## How it works
+
+1. Run this evcc version at home, for example on a Raspberry Pi, a NAS or in Home Assistant.
+2. Set up your wallbox in evcc.
+3. Open Configuration, Voltshare, switch the connection on and scan the QR code with the Voltshare app.
+4. Invite your first guest.
+
+Your evcc connects to Voltshare by itself, so you do not have to open a port in your router. Until you switch the connection on, nothing is sent to Voltshare. Whether the app may also change your evcc configuration is a separate switch.
+
+## Installation
+
+**Home Assistant OS:** add this address as an app repository, then install "evcc with Voltshare":
+
+```
+https://github.com/j54j6/evcc_voltshare#homeassistant
+```
+
+**Docker:**
+
+```sh
+docker run -d --name evcc --restart unless-stopped --network host -v evcc-data:/data ghcr.io/j54j6/evcc-voltshare:latest
+```
+
+Then open `http://<address of the device>:7070`. Do not run a second evcc for the same wallbox at the same time.
+
+Both ways need the image `ghcr.io/j54j6/evcc-voltshare`, which is published with the first public test.
+
+## Relation to evcc
+
+Voltshare is an independent project and not affiliated with evcc. Please report problems with Voltshare [here](https://github.com/j54j6/evcc_voltshare/issues) and not to the evcc project. Devices that need an evcc sponsor token need it here as well. If you like evcc, please [support it](https://docs.evcc.io/en/docs/sponsorship).
+
+The original description of evcc follows.
+
+---
+
 # evcc 🚘☀️
 
 [![Build](https://github.com/evcc-io/evcc/actions/workflows/nightly.yml/badge.svg)](https://github.com/evcc-io/evcc/actions/workflows/nightly.yml)

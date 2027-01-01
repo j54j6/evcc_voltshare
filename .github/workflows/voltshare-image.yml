@@ -1,0 +1,59 @@
+name: Voltshare image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Image version, for example 0.322.0-voltshare.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-voltshare(\.[0-9]+)?$'
+
+      - name: Login
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare the multi platform build
+        run: |
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          docker buildx create --use
+
+      - name: Publish
+        env:
+          VERSION: ${{ inputs.version }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/evcc-voltshare
+          BACKEND_URL: ${{ vars.VOLTSHARE_BACKEND_URL }}
+          ANON_KEY: ${{ vars.VOLTSHARE_ANON_KEY }}
+        run: |
+          docker buildx build . \
+            --file packaging/docker/Dockerfile.voltshare \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg "EVCC_VERSION=$VERSION" \
+            --build-arg "VOLTSHARE_BACKEND_URL=$BACKEND_URL" \
+            --build-arg "VOLTSHARE_ANON_KEY=$ANON_KEY" \
+            --tag "$IMAGE:$VERSION" \
+            --tag "$IMAGE:latest" \
+            --push
