@@ -26,6 +26,10 @@ const (
 	connectedWindow  = 30 * time.Second
 	republishPeriod  = 30 * time.Second
 	sessionChunkSize = 500
+
+	completionAttempts  = 3
+	completionRetry     = time.Second
+	maxRememberedResult = 200
 )
 
 var (
@@ -106,18 +110,21 @@ type Voltshare struct {
 	lastPublishedAt time.Time
 }
 
-// New loads the settings, registers a shutdown hook and starts the backend loops when enabled.
+// New loads the settings and registers a shutdown hook; the backend loops run only after Start.
 func New(handler http.Handler, generateToken func(time.Duration) (string, error), authDisabled func() bool, embedsScript func(method, path string, body []byte) bool, publisher chan<- util.Param) *Voltshare {
 	v := newVoltshare(handler, generateToken, authDisabled, embedsScript, publisher)
 	shutdown.Register(v.shutdown)
+	return v
+}
 
+// Start begins polling the backend when enabled; call it once all API routes are registered.
+func (v *Voltshare) Start() {
 	v.lifecycle.Lock()
-	if v.settings.Enabled {
+	defer v.lifecycle.Unlock()
+
+	if v.settings.Enabled && v.cancel == nil {
 		v.start()
 	}
-	v.lifecycle.Unlock()
-
-	return v
 }
 
 func newVoltshare(handler http.Handler, generateToken func(time.Duration) (string, error), authDisabled func() bool, embedsScript func(method, path string, body []byte) bool, publisher chan<- util.Param) *Voltshare {
@@ -379,7 +386,7 @@ func (v *Voltshare) run(ctx context.Context) {
 		return
 	}
 
-	loop := &loopState{wantPairingCode: !v.managed}
+	loop := &loopState{wantPairingCode: !v.managed, results: make(map[string]Result)}
 	delay := v.pollInterval
 
 	for {
@@ -419,6 +426,7 @@ type loopState struct {
 	reregistered    bool
 	lastState       time.Time
 	nextSessions    time.Time
+	results         map[string]Result
 }
 
 func (v *Voltshare) step(ctx context.Context, client *Client, loop *loopState) error {
@@ -443,7 +451,10 @@ func (v *Voltshare) step(ctx context.Context, client *Client, loop *loopState) e
 	justLinked := v.updateLink(poll)
 
 	for _, command := range poll.Commands {
-		v.runCommand(client, identity, command)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		v.runCommand(client, identity, loop, command)
 	}
 
 	if !poll.Linked {
@@ -628,13 +639,32 @@ func (v *Voltshare) allowConfig() bool {
 }
 
 // runCommand uses its own context so a command finishes and is completed even while stopping.
-func (v *Voltshare) runCommand(client *Client, identity Settings, command Command) {
-	result := v.executor.Execute(command.Method, command.Path, command.Body, v.allowConfig())
-	v.log.DEBUG.Printf("command %s %s: %d", command.Method, command.Path, result.Status)
+func (v *Voltshare) runCommand(client *Client, identity Settings, loop *loopState, command Command) {
+	result, repeated := loop.results[command.CommandID]
+	if !repeated {
+		result = v.executor.Execute(command.Method, command.Path, command.Body, v.allowConfig())
+		v.log.DEBUG.Printf("command %s %s: %d", command.Method, command.Path, result.Status)
 
-	err := client.CompleteCommand(context.Background(), identity.ControllerID, identity.Secret, command.CommandID, result.Status, result.Body)
-	if err != nil {
+		if len(loop.results) >= maxRememberedResult {
+			clear(loop.results)
+		}
+		loop.results[command.CommandID] = result
+	}
+
+	v.completeCommand(client, identity, command, result)
+}
+
+func (v *Voltshare) completeCommand(client *Client, identity Settings, command Command, result Result) {
+	for attempt := 1; attempt <= completionAttempts; attempt++ {
+		err := client.CompleteCommand(context.Background(), identity.ControllerID, identity.Secret, command.CommandID, result.Status, result.Body)
+		if err == nil {
+			return
+		}
+
 		v.log.WARN.Printf("complete command %s: %s", command.CommandID, shorten(err.Error()))
+		if attempt < completionAttempts {
+			time.Sleep(completionRetry)
+		}
 	}
 }
 

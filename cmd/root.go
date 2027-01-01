@@ -586,6 +586,8 @@ func runRoot(cmd *cobra.Command, args []string) {
 		}()
 	}
 
+	voltshareManager.Start()
+
 	// signal HTTP API ready
 	valueChan <- util.Param{Key: keys.ApiReady, Val: true}
 

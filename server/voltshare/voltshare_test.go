@@ -36,6 +36,7 @@ type fakeBackend struct {
 	collideOnce     bool
 	rejectRegisters bool
 	failPolls       bool
+	failCompletions int
 	polls           int
 	pairingCodes    []string
 	linked          bool
@@ -113,6 +114,11 @@ func (b *fakeBackend) serve(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(result)
 
 	case "controller_complete_command":
+		if b.failCompletions > 0 {
+			b.failCompletions--
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		b.completions = append(b.completions, completion{params.CommandID, params.Status, params.Body})
 		w.WriteHeader(http.StatusNoContent)
 
@@ -713,4 +719,52 @@ func TestSaveSettingsPersistsImmediately(t *testing.T) {
 	require.NoError(t, db.Instance.Raw("select value from settings where key = ?", keys.Voltshare).Scan(&value).Error)
 	assert.Contains(t, value, "VS-ABCDEFGHJKMN")
 	assert.Contains(t, value, "2026-11-01T09:00:00Z")
+}
+
+func TestRunCommandRepeatsTheAnswerButNotTheAction(t *testing.T) {
+	resetEnvironment(t)
+	backend, server := newFakeBackend(t)
+	evcc := &fakeEvcc{sessions: `[]`}
+	v := newTestVoltshare(t, evcc, nil)
+	backend.controllers["VS-TEST"] = "secret"
+	backend.failCompletions = 1
+
+	client, err := NewClient(server.URL, "anon", "test")
+	require.NoError(t, err)
+	identity := Settings{ControllerID: "VS-TEST", Secret: "secret"}
+	loop := &loopState{results: make(map[string]Result)}
+	command := Command{CommandID: "c1", Method: "POST", Path: "/api/loadpoints/1/mode/now"}
+
+	v.runCommand(client, identity, loop, command)
+	v.runCommand(client, identity, loop, command)
+
+	assert.Equal(t, []string{"now"}, evcc.modes)
+	completions := backend.snapshot().completions
+	require.Len(t, completions, 2)
+	assert.Equal(t, http.StatusOK, completions[1].status)
+}
+
+func TestStepRunsNoCommandAfterStop(t *testing.T) {
+	resetEnvironment(t)
+	evcc := &fakeEvcc{sessions: `[]`}
+	v := newTestVoltshare(t, evcc, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "controller_poll") {
+			_, _ = w.Write([]byte(`{"linked":true,"commands":[{"commandId":"c1","method":"POST","path":"/api/loadpoints/1/mode/now"},{"commandId":"c2","method":"POST","path":"/api/loadpoints/1/mode/now"}]}`))
+			return
+		}
+		cancel()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewClient(server.URL, "anon", "test")
+	require.NoError(t, err)
+	v.registered = true
+
+	err = v.step(ctx, client, &loopState{results: make(map[string]Result)})
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, []string{"now"}, evcc.modes)
 }

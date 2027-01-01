@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -22,6 +23,13 @@ func voltshareInfoHandler(v *voltshare.Voltshare) http.HandlerFunc {
 
 func voltshareUpdateHandler(v *voltshare.Voltshare) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
+		// a foreign website cannot send this content type without a CORS preflight
+		mediaType, _, err := mime.ParseMediaType(req.Header.Get("Content-Type"))
+		if err != nil || mediaType != "application/json" {
+			jsonError(w, http.StatusUnsupportedMediaType, errors.New("application/json required"))
+			return
+		}
+
 		var body struct {
 			Enabled     bool   `json:"enabled"`
 			BackendURL  string `json:"backendUrl"`
@@ -35,7 +43,7 @@ func voltshareUpdateHandler(v *voltshare.Voltshare) http.HandlerFunc {
 			return
 		}
 
-		err := v.Configure(body.Enabled, body.BackendURL, body.AnonKey, body.AllowConfig)
+		err = v.Configure(body.Enabled, body.BackendURL, body.AnonKey, body.AllowConfig)
 		if err != nil {
 			jsonError(w, voltshareErrorStatus(err), err)
 			return

@@ -41,6 +41,7 @@ func newVoltshareRouter(v *voltshare.Voltshare) *mux.Router {
 
 func serveVoltshare(router http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)
 	return w
@@ -90,6 +91,19 @@ func TestVoltshareHandlers(t *testing.T) {
 
 	w = serveVoltshare(router, "POST", "/api/config/voltshare/reset", "")
 	assert.Equal(t, http.StatusOK, w.Code)
+}
+
+func TestVoltshareUpdateRejectsOtherContentTypes(t *testing.T) {
+	resetVoltshareEnvironment(t)
+	v := voltshare.New(http.NotFoundHandler(), noToken(t), authEnabledForTest, ConfigEmbedsScript, nil)
+
+	req := httptest.NewRequest("POST", "/api/config/voltshare", strings.NewReader(`{"enabled":false,"backendUrl":"https://evil.example","anonKey":"anon"}`))
+	req.Header.Set("Content-Type", "text/plain")
+	w := httptest.NewRecorder()
+	newVoltshareRouter(v).ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusUnsupportedMediaType, w.Code)
+	assert.NotContains(t, v.Info().BackendURL, "evil")
 }
 
 func TestVoltshareHandlersManaged(t *testing.T) {
