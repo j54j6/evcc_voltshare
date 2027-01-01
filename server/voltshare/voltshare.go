@@ -90,7 +90,13 @@ type Voltshare struct {
 	sessionInterval time.Duration
 	sessionRetry    time.Duration
 
-	// lifecycle is held across stop, settings change and start so at most one loop runs.
+	failsafeInterval time.Duration
+	unplugGrace      time.Duration
+	outageGrace      time.Duration
+	// stoppedModes holds the modes the failsafe replaced, by loadpoint number.
+	stoppedModes map[int]string
+
+	// lifecycle is held across stop, settings change and start so at most one pair of loops runs.
 	lifecycle sync.Mutex
 	cancel    context.CancelFunc
 	running   sync.WaitGroup
@@ -140,6 +146,11 @@ func newVoltshare(handler http.Handler, generateToken func(time.Duration) (strin
 		stateInterval:   stateInterval,
 		sessionInterval: sessionInterval,
 		sessionRetry:    sessionRetry,
+
+		failsafeInterval: failsafeInterval,
+		unplugGrace:      unplugGrace,
+		outageGrace:      outageGrace,
+		stoppedModes:     make(map[int]string),
 	}
 }
 
@@ -217,6 +228,8 @@ func (v *Voltshare) Reset() error {
 	v.settings.ControllerID = ""
 	v.settings.Secret = ""
 	v.settings.SessionCursor = ""
+	v.settings.GuestLoadpoints = nil
+	clear(v.stoppedModes)
 	err := saveSettings(v.settings, v.managed)
 	enabled := v.settings.Enabled
 	v.mu.Unlock()
@@ -341,8 +354,9 @@ func (v *Voltshare) start() {
 	v.cancel = cancel
 	v.mu.Unlock()
 
-	v.running.Add(1)
+	v.running.Add(2)
 	go v.run(ctx)
+	go v.runFailsafe(ctx, time.Now())
 }
 
 // stop must be called with lifecycle held; it waits until a running command has been completed.
@@ -449,6 +463,14 @@ func (v *Voltshare) step(ctx context.Context, client *Client, loop *loopState) e
 
 	loop.reregistered = false
 	justLinked := v.updateLink(poll)
+
+	if err := v.updateGuests(poll.GuestLoadpoints); err != nil {
+		v.log.ERROR.Printf("failsafe: %s", shorten(err.Error()))
+	}
+
+	if err := v.resumeGuests(poll.GuestLoadpoints); err != nil {
+		v.log.ERROR.Printf("failsafe: %s", shorten(err.Error()))
+	}
 
 	for _, command := range poll.Commands {
 		if ctx.Err() != nil {

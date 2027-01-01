@@ -3,6 +3,7 @@ package voltshare
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,6 +41,7 @@ type fakeBackend struct {
 	polls           int
 	pairingCodes    []string
 	linked          bool
+	guestLoadpoints []int
 	pendingCommands []Command
 	completions     []completion
 	states          []json.RawMessage
@@ -106,7 +108,7 @@ func (b *fakeBackend) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		result := PollResult{Linked: b.linked, Commands: b.pendingCommands}
+		result := PollResult{Linked: b.linked, GuestLoadpoints: b.guestLoadpoints, Commands: b.pendingCommands}
 		if b.linked {
 			result.ChargepointID = "cp-1"
 		}
@@ -194,6 +196,27 @@ type fakeEvcc struct {
 	sessions     string
 	failSessions bool
 	modes        []string
+	connected    bool
+}
+
+func (e *fakeEvcc) setConnected(connected bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.connected = connected
+}
+
+func (e *fakeEvcc) sentModes() []string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return append([]string(nil), e.modes...)
+}
+
+// mode must be called with mu held.
+func (e *fakeEvcc) mode() string {
+	if len(e.modes) == 0 {
+		return "pv"
+	}
+	return e.modes[len(e.modes)-1]
 }
 
 func (e *fakeEvcc) setFailSessions(fail bool) {
@@ -212,7 +235,9 @@ func (e *fakeEvcc) router() *mux.Router {
 	router := mux.NewRouter()
 
 	router.HandleFunc("/api/state", func(w http.ResponseWriter, r *http.Request) {
-		_, _ = w.Write([]byte(`{"loadpoints":[{"mode":"pv"}]}`))
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		_, _ = fmt.Fprintf(w, `{"loadpoints":[{"mode":"%s","connected":%t}]}`, e.mode(), e.connected)
 	}).Methods(http.MethodGet)
 
 	router.HandleFunc("/api/sessions", func(w http.ResponseWriter, r *http.Request) {
@@ -330,7 +355,7 @@ func TestManagerFullCycle(t *testing.T) {
 		return len(backend.snapshot().states) >= 2 && len(backend.snapshot().sessionBatches) == 1
 	}, waitFor, tick)
 
-	assert.JSONEq(t, `{"loadpoints":[{"mode":"pv"}]}`, string(backend.snapshot().states[0]))
+	assert.JSONEq(t, `{"loadpoints":[{"mode":"now","connected":false}]}`, string(backend.snapshot().states[0]))
 
 	batch := backend.snapshot().sessionBatches[0]
 	require.Len(t, batch, 2)

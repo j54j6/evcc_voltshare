@@ -30,6 +30,8 @@ type Settings struct {
 	ControllerID  string `json:"controllerId,omitempty"`
 	Secret        string `json:"secret,omitempty"`
 	SessionCursor string `json:"sessionCursor,omitempty"`
+
+	GuestLoadpoints []int `json:"guestLoadpoints,omitempty"`
 }
 
 // loadSettings returns the stored settings, or the environment settings and managed=true when VOLTSHARE_CONTROLLER_ID is set.
@@ -61,6 +63,8 @@ func loadSettings() (Settings, bool) {
 		ControllerID:  controllerID,
 		Secret:        strings.TrimSpace(os.Getenv("VOLTSHARE_DEVICE_SECRET")),
 		SessionCursor: stored.SessionCursor,
+
+		GuestLoadpoints: stored.GuestLoadpoints,
 	}
 	return managed, true
 }
@@ -86,11 +90,11 @@ func envOrDefault(key, fallback string) string {
 	return value
 }
 
-// saveSettings writes the settings to the database right away; a managed instance persists only the session cursor.
+// saveSettings writes the settings to the database right away; a managed instance persists only the session cursor and the guest loadpoints.
 func saveSettings(s Settings, managed bool) error {
 	stored := s
 	if managed {
-		stored = Settings{SessionCursor: s.SessionCursor}
+		stored = Settings{SessionCursor: s.SessionCursor, GuestLoadpoints: s.GuestLoadpoints}
 	}
 
 	if err := settings.SetJson(keys.Voltshare, stored); err != nil {

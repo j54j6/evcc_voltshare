@@ -102,9 +102,10 @@ type Command struct {
 }
 
 type PollResult struct {
-	Linked        bool      `json:"linked"`
-	ChargepointID string    `json:"chargepointId"`
-	Commands      []Command `json:"commands"`
+	Linked          bool      `json:"linked"`
+	ChargepointID   string    `json:"chargepointId"`
+	GuestLoadpoints []int     `json:"guestLoadpoints"`
+	Commands        []Command `json:"commands"`
 }
 
 func (c *Client) Register(ctx context.Context, controllerID, secret string) error {
