@@ -1,5 +1,5 @@
 name: evcc with Voltshare
-version: 0.322.0-voltshare.1
+version: 0.322.0-voltshare.2
 slug: evcc_voltshare
 description: Solar charging with evcc, share your wallbox with neighbours and guests
 url: https://github.com/j54j6/evcc_voltshare
