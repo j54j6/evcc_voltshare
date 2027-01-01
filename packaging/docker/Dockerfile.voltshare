@@ -1,0 +1,105 @@
+# evcc with the Voltshare extension for hosts at home. Built by .github/workflows/voltshare-image.yml, by hand:
+# docker build -f packaging/docker/Dockerfile.voltshare --build-arg VOLTSHARE_BACKEND_URL=... --build-arg VOLTSHARE_ANON_KEY=... -t evcc-voltshare .
+
+FROM --platform=$BUILDPLATFORM ghcr.io/voidzero-dev/vite-plus:1.4.0@sha256:5dfa2031f7d014b6376407fd99e0747bed329d792c79c184a65ec9a0765bee0e AS node
+
+USER root
+
+WORKDIR /build
+
+COPY .node-version package*.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+
+COPY Makefile .
+COPY *.js ./
+COPY *.ts *.mts ./
+COPY .browserslistrc .
+COPY assets assets
+COPY i18n i18n
+
+RUN make ui
+
+
+FROM --platform=$BUILDPLATFORM golang:1.27.3-alpine@sha256:fa3d596898d9f126af7c01d14ee7597bab3f39cccf392ef36b69fe77cd681f18 AS builder
+
+RUN apk update && apk add --no-cache git make patch tzdata ca-certificates && update-ca-certificates
+
+WORKDIR /build
+
+ENV GOCACHE=/root/.cache/go-build
+ENV GOMODCACHE=/root/.cache/go-mod
+
+COPY go.mod .
+COPY go.sum .
+RUN --mount=type=cache,target=${GOMODCACHE} go mod download
+
+COPY Makefile .
+COPY cmd/implement/ cmd/implement/
+COPY api/ api/
+RUN --mount=type=cache,target=${GOMODCACHE} --mount=type=cache,target=${GOCACHE} make install
+
+COPY . .
+RUN make patch-asn1
+RUN --mount=type=cache,target=${GOMODCACHE} --mount=type=cache,target=${GOCACHE} make assets
+
+COPY --from=node /build/dist /build/dist
+
+ARG TARGETOS
+ARG TARGETARCH
+ARG TARGETVARIANT
+ARG GOARM=${TARGETVARIANT#v}
+ARG EVCC_VERSION=0.319.1-voltshare
+ARG VOLTSHARE_BACKEND_URL
+ARG VOLTSHARE_ANON_KEY
+
+RUN test -n "${VOLTSHARE_BACKEND_URL}" && test -n "${VOLTSHARE_ANON_KEY}"
+
+RUN --mount=type=cache,target=${GOCACHE} --mount=type=cache,target=${GOMODCACHE} \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} GOARM=${GOARM} \
+    go build -v -tags=release -trimpath -o /build/evcc -ldflags="\
+    -X github.com/evcc-io/evcc/util.Version=${EVCC_VERSION} \
+    -X github.com/evcc-io/evcc/server/voltshare.DefaultBackendURL=${VOLTSHARE_BACKEND_URL} \
+    -X github.com/evcc-io/evcc/server/voltshare.DefaultAnonKey=${VOLTSHARE_ANON_KEY} \
+    -s -w"
+
+
+FROM alpine:3.23@sha256:5b10f432ef3da1b8d4c7eb6c487f2f5a8f096bc91145e68878dd4a5019afde11
+
+LABEL org.opencontainers.image.title="evcc with Voltshare"
+LABEL org.opencontainers.image.source="https://github.com/j54j6/evcc_voltshare"
+LABEL org.opencontainers.image.licenses="MIT"
+
+WORKDIR /app
+
+ENV TZ=Europe/Berlin
+ENV HOME=/data
+
+COPY --from=builder /usr/share/zoneinfo /usr/share/zoneinfo
+COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+COPY --from=builder /build/evcc /usr/local/bin/evcc
+COPY --from=builder /build/LICENSE /usr/share/licenses/evcc/LICENSE
+COPY --from=builder /build/LICENSES /usr/share/licenses/evcc/LICENSES
+COPY packaging/docker/bin/* /app/
+
+RUN addgroup -S -g 10001 evcc \
+    && adduser -S -D -H -u 10001 -G evcc -h /data evcc \
+    && mkdir /data \
+    && chown 10001:10001 /data \
+    && chmod 0700 /data
+
+USER 10001:10001
+
+VOLUME /data
+
+EXPOSE 7070/tcp
+EXPOSE 8887/tcp
+
+HEALTHCHECK \
+  --interval=30s \
+  --timeout=5s \
+  --start-period=30s \
+  --retries=3 \
+  CMD wget -qO /dev/null http://localhost:7070 || exit 1
+
+ENTRYPOINT [ "/app/entrypoint.sh" ]
+CMD [ "evcc", "--database", "/data/evcc.db" ]
