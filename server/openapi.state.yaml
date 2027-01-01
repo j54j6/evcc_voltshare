@@ -199,6 +199,9 @@ components:
         remote:
           $ref: "#/components/schemas/Remote"
           description: Remote access configuration and connection status.
+        voltshare:
+          $ref: "#/components/schemas/Voltshare"
+          description: Voltshare integration configuration and status.
         modbusproxy:
           description: Modbus proxy configuration.
           type: array
@@ -2084,3 +2087,58 @@ components:
         - repeatingPlans
         - planStrategy
         - title
+    Voltshare:
+      description: Voltshare integration configuration and status.
+      type: object
+      properties:
+        config:
+          $ref: "#/components/schemas/VoltshareConfig"
+          description: Static configuration.
+        status:
+          $ref: "#/components/schemas/VoltshareStatus"
+          description: Runtime status.
+        yamlSource:
+          description: Source of the configuration, evcc.yaml file or database.
+          type: string
+          enum:
+            - file
+            - db
+    VoltshareConfig:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        backendUrl:
+          type: string
+        allowConfig:
+          type: boolean
+        managed:
+          description: Settings come from the environment and are read-only.
+          type: boolean
+      required:
+        - enabled
+        - backendUrl
+        - allowConfig
+        - managed
+    VoltshareStatus:
+      type: object
+      properties:
+        registered:
+          type: boolean
+        connected:
+          type: boolean
+        linked:
+          type: boolean
+        identityRejected:
+          description: The backend rejected the stored identity; a reset is needed.
+          type: boolean
+        controllerId:
+          type: string
+        lastPoll:
+          type: string
+        error:
+          type: string
+      required:
+        - registered
+        - connected
+        - linked

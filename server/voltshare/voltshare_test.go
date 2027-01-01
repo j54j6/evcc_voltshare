@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -185,9 +186,7 @@ func (b *fakeBackend) setRejectRegisters(reject bool) {
 
 func copyMap(source map[string]string) map[string]string {
 	result := make(map[string]string)
-	for key, value := range source {
-		result[key] = value
-	}
+	maps.Copy(result, source)
 	return result
 }
 

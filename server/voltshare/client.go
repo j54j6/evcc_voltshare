@@ -31,11 +31,11 @@ func (e *RPCError) Error() string {
 }
 
 func hasCode(err error, code string) bool {
-	var rpcErr *RPCError
-	if errors.As(err, &rpcErr) {
-		return rpcErr.Code == code
+	rpcErr, ok := errors.AsType[*RPCError](err)
+	if !ok {
+		return false
 	}
-	return false
+	return rpcErr.Code == code
 }
 
 // ValidateBackendURL accepts https URLs, and http only for localhost, 127.0.0.1 and hosts ending in .test or .internal.
